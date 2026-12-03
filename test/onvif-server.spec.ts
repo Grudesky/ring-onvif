@@ -89,7 +89,15 @@ describe("ONVIF HTTP service", () => {
       body = await response.text();
     expect(body).toContain("Fictional &amp; Camera");
     expect(body).toContain("<tt:Encoding>H264</tt:Encoding>");
+    expect(body).toContain("<tt:H264Profile>High</tt:H264Profile>");
     expect(body).not.toContain("AudioEncoderConfiguration");
+    const options = await post(
+      "<GetVideoEncoderConfigurationOptions/>",
+      "/onvif/media_service",
+    );
+    expect(await options.text()).toContain(
+      "<tt:H264ProfilesSupported>High</tt:H264ProfilesSupported>",
+    );
   });
 
   it("accepts a WS-Security UsernameToken without an HTTP authorization header", async () => {
