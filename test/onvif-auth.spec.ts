@@ -21,6 +21,44 @@ describe("camera credentials", () => {
     expect(auth.authorize(header, "POST", "/onvif/device_service")).toBe(false);
   });
 
+  it("accepts RFC 2069 digest without qop only when legacy digest is allowed", () => {
+    const auth = new CameraAuth("protect", "fictional-password-only"),
+      nonce = /nonce="([^"]+)"/.exec(auth.challenge())![1],
+      md5 = (value: string) => createHash("md5").update(value).digest("hex"),
+      header = (password: string) =>
+        `Digest username="protect", realm="${auth.realm}", nonce="${nonce}", uri="rtsp://camera/stream", response="${md5(`${md5(`protect:${auth.realm}:${password}`)}:${nonce}:${md5("DESCRIBE:rtsp://camera/stream")}`)}"`;
+    expect(
+      auth.authorize(
+        header("fictional-password-only"),
+        "DESCRIBE",
+        "rtsp://camera/stream",
+      ),
+    ).toBe(false);
+    expect(
+      auth.authorize(
+        header("fictional-password-only"),
+        "DESCRIBE",
+        "rtsp://camera/stream",
+        true,
+      ),
+    ).toBe(true);
+    expect(
+      auth.authorize(
+        header("fictional-bad-secret"),
+        "DESCRIBE",
+        "rtsp://camera/stream",
+        true,
+      ),
+    ).toBe(false);
+    expect(
+      auth.describeFailure(
+        header("fictional-bad-secret"),
+        "DESCRIBE",
+        "rtsp://camera/stream",
+      ),
+    ).toBe("DESCRIBE digest rejected (wrong password or replay; qop absent)");
+  });
+
   it("rejects expired digest nonces and accepts increasing nonce counts", () => {
     vi.useFakeTimers();
     try {

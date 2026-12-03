@@ -66,17 +66,73 @@ export class CameraAuth {
     );
   }
 
-  authorize(header: string | undefined, method: string, uri: string) {
-    if (!header?.startsWith("Digest ") || header.length > 4096) {
-      return false;
-    }
+  private fields(header: string) {
     const fields: Record<string, string> = {};
     for (const match of header
       .slice(7)
       .matchAll(/(\w+)=(?:"([^"]*)"|([^,\s]+))/g)) {
       fields[match[1]] = match[2] ?? match[3];
     }
-    const { username, realm, nonce, response, qop, nc, cnonce } = fields;
+    return fields;
+  }
+
+  /** Describes a rejected header without exposing credential values. */
+  describeFailure(header: string | undefined, method: string, uri: string) {
+    if (!header) {
+      return "no credentials";
+    }
+    const scheme = header.split(" ", 1)[0];
+    if (scheme !== "Digest") {
+      return `unsupported ${scheme.slice(0, 16)} scheme`;
+    }
+    const fields = this.fields(header),
+      problems = [
+        fields.username !== this.username && "username",
+        fields.realm !== this.realm && "realm",
+        fields.uri !== uri && "uri",
+        (!fields.nonce || !this.validNonce(fields.nonce)) && "nonce",
+        fields.qop && fields.qop !== "auth" && "qop",
+      ].filter(Boolean);
+    return `${method} digest rejected (${problems.length ? `mismatched ${problems.join(", ")}` : "wrong password or replay"}; qop ${fields.qop ? "present" : "absent"})`;
+  }
+
+  /**
+   * RTSP clients commonly send RFC 2069 digest responses without qop. HTTP
+   * ONVIF requests continue to require qop=auth.
+   */
+  authorize(
+    header: string | undefined,
+    method: string,
+    uri: string,
+    allowLegacyDigest = false,
+  ) {
+    if (!header?.startsWith("Digest ") || header.length > 4096) {
+      return false;
+    }
+    const fields = this.fields(header),
+      { username, realm, nonce, response, qop, nc, cnonce } = fields;
+    if (
+      allowLegacyDigest &&
+      qop === undefined &&
+      nc === undefined &&
+      cnonce === undefined
+    ) {
+      return (
+        username === this.username &&
+        realm === this.realm &&
+        fields.uri === uri &&
+        !!nonce &&
+        !!response &&
+        this.validNonce(nonce) &&
+        (!fields.algorithm || fields.algorithm.toUpperCase() === "MD5") &&
+        equal(
+          response.toLowerCase(),
+          digest(
+            `${digest(`${username}:${realm}:${this.password}`)}:${nonce}:${digest(`${method}:${uri}`)}`,
+          ),
+        )
+      );
+    }
     if (
       username !== this.username ||
       realm !== this.realm ||

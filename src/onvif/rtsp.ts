@@ -216,7 +216,12 @@ export class RtspServer {
             respond("400 Bad Request");
             return;
           }
-          if (!auth.authorize(headers.authorization, method, uri)) {
+          if (!auth.authorize(headers.authorization, method, uri, true)) {
+            if (headers.authorization) {
+              logError(
+                `RTSP authentication failed: ${auth.describeFailure(headers.authorization, method, uri)}`,
+              );
+            }
             respond("401 Unauthorized", {
               "WWW-Authenticate": auth.challenge(),
             });
