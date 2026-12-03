@@ -210,7 +210,7 @@ export class OnvifServer {
 
   private encoder() {
     const { width, height, frameRate } = this.config;
-    return `<tt:Name>Ring H264</tt:Name><tt:UseCount>1</tt:UseCount><tt:Encoding>H264</tt:Encoding><tt:Resolution><tt:Width>${width}</tt:Width><tt:Height>${height}</tt:Height></tt:Resolution><tt:Quality>4</tt:Quality><tt:RateControl><tt:FrameRateLimit>${frameRate}</tt:FrameRateLimit><tt:EncodingInterval>1</tt:EncodingInterval><tt:BitrateLimit>4000</tt:BitrateLimit></tt:RateControl><tt:H264><tt:GovLength>${frameRate * 2}</tt:GovLength><tt:H264Profile>High</tt:H264Profile></tt:H264><tt:Multicast><tt:Address><tt:Type>IPv4</tt:Type><tt:IPv4Address>0.0.0.0</tt:IPv4Address></tt:Address><tt:Port>0</tt:Port><tt:TTL>1</tt:TTL><tt:AutoStart>false</tt:AutoStart></tt:Multicast><tt:SessionTimeout>PT60S</tt:SessionTimeout>`;
+    return `<tt:Name>Ring H264</tt:Name><tt:UseCount>1</tt:UseCount><tt:Encoding>H264</tt:Encoding><tt:Resolution><tt:Width>${width}</tt:Width><tt:Height>${height}</tt:Height></tt:Resolution><tt:Quality>4</tt:Quality><tt:RateControl><tt:FrameRateLimit>${frameRate}</tt:FrameRateLimit><tt:EncodingInterval>1</tt:EncodingInterval><tt:BitrateLimit>4000</tt:BitrateLimit></tt:RateControl><tt:H264><tt:GovLength>${frameRate * 2}</tt:GovLength><tt:H264Profile>Baseline</tt:H264Profile></tt:H264><tt:Multicast><tt:Address><tt:Type>IPv4</tt:Type><tt:IPv4Address>0.0.0.0</tt:IPv4Address></tt:Address><tt:Port>0</tt:Port><tt:TTL>1</tt:TTL><tt:AutoStart>false</tt:AutoStart></tt:Multicast><tt:SessionTimeout>PT60S</tt:SessionTimeout>`;
   }
 
   private sourceConfig() {
@@ -415,7 +415,7 @@ export class OnvifServer {
         break;
       case "GetVideoEncoderConfigurationOptions":
         reply(
-          `<trt:GetVideoEncoderConfigurationOptionsResponse><trt:Options><tt:QualityRange><tt:Min>4</tt:Min><tt:Max>4</tt:Max></tt:QualityRange><tt:H264><tt:ResolutionsAvailable><tt:Width>${this.config.width}</tt:Width><tt:Height>${this.config.height}</tt:Height></tt:ResolutionsAvailable><tt:GovLengthRange><tt:Min>${this.config.frameRate * 2}</tt:Min><tt:Max>${this.config.frameRate * 2}</tt:Max></tt:GovLengthRange><tt:FrameRateRange><tt:Min>${this.config.frameRate}</tt:Min><tt:Max>${this.config.frameRate}</tt:Max></tt:FrameRateRange><tt:EncodingIntervalRange><tt:Min>1</tt:Min><tt:Max>1</tt:Max></tt:EncodingIntervalRange><tt:H264ProfilesSupported>High</tt:H264ProfilesSupported></tt:H264></trt:Options></trt:GetVideoEncoderConfigurationOptionsResponse>`,
+          `<trt:GetVideoEncoderConfigurationOptionsResponse><trt:Options><tt:QualityRange><tt:Min>4</tt:Min><tt:Max>4</tt:Max></tt:QualityRange><tt:H264><tt:ResolutionsAvailable><tt:Width>${this.config.width}</tt:Width><tt:Height>${this.config.height}</tt:Height></tt:ResolutionsAvailable><tt:GovLengthRange><tt:Min>${this.config.frameRate * 2}</tt:Min><tt:Max>${this.config.frameRate * 2}</tt:Max></tt:GovLengthRange><tt:FrameRateRange><tt:Min>${this.config.frameRate}</tt:Min><tt:Max>${this.config.frameRate}</tt:Max></tt:FrameRateRange><tt:EncodingIntervalRange><tt:Min>1</tt:Min><tt:Max>1</tt:Max></tt:EncodingIntervalRange><tt:H264ProfilesSupported>Baseline</tt:H264ProfilesSupported></tt:H264></trt:Options></trt:GetVideoEncoderConfigurationOptionsResponse>`,
         );
         break;
       case "GetVideoEncoderConfiguration":

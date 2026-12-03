@@ -76,7 +76,7 @@ export class WeriftPeerConnection
                 { type: "goog-remb" },
               ],
               parameters:
-                "packetization-mode=1;profile-level-id=640029;level-asymmetry-allowed=1",
+                "packetization-mode=1;profile-level-id=42e029;level-asymmetry-allowed=1",
             }),
             new RTCRtpCodecParameters({
               mimeType: "video/rtx",
