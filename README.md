@@ -4,10 +4,10 @@ Experimental standalone Ring camera service for ONVIF/RTSP clients such as
 UniFi Protect. **Homebridge is not required, replaced, configured or restarted.**
 Use your existing Homebridge Ring plugin for HomeKit independently.
 
-**Physical Ring-to-Protect adoption is not verified yet.** Start with one
-camera and prove stable video and repeated motion before relying on recordings.
-Ring cloud access remains necessary. This is not an official Ring or Ubiquiti
-integration.
+**One physical Ring camera has been adopted in Protect, but live video has
+shown black or corrupted frames.** Prove stable video, recordings and repeated
+motion before relying on it. Ring cloud access remains necessary. This is not
+an official Ring or Ubiquiti integration.
 
 ## What it provides
 
@@ -122,6 +122,9 @@ then reconnect. A failed apply is not reported as a successful export.
 - Protect may hold RTSP open even when nobody is viewing and recording is
   set to motion-only. Ring can suppress later motion events during a live
   session. Test repeated real motion while Protect stays connected.
+- Ring packets can arrive out of order. The RTSP relay waits briefly for
+  missing packets and reports gaps it cannot recover; this does not correct
+  irregular source timestamps or guarantee Protect playback.
 - HomeKit live viewing of the same camera uses an independent Ring session.
   Prove simultaneous viewing does not interrupt video or events. HomeKit
   snapshot tiles are not normally continuous live streams.

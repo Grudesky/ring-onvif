@@ -10,6 +10,9 @@ import { CameraAuth } from "../src/onvif/auth.ts";
 import { RtspServer } from "../src/onvif/rtsp.ts";
 
 it("decodes synthetic H.264 frames through authenticated RTSP with the real FFmpeg client", async () => {
+  let keyframeRequests = 0,
+    swapped = false,
+    heldPacket: RtpPacket | undefined;
   const udp = createSocket("udp4"),
     onVideoRtp = new Subject<RtpPacket>(),
     onCallEnded = new ReplaySubject<void>(1),
@@ -23,7 +26,7 @@ it("decodes synthetic H.264 frames through authenticated RTSP with the real FFmp
               onVideoRtp,
               onCallEnded,
               requestKeyFrame() {
-                /* Synthetic encoder repeats SPS/PPS every second. */
+                keyframeRequests++;
               },
             },
             release,
@@ -35,9 +38,21 @@ it("decodes synthetic H.264 frames through authenticated RTSP with the real FFmp
   let encoder: ChildProcess | undefined,
     encoderLog = "";
   try {
-    udp.on("message", (message) =>
-      onVideoRtp.next(RtpPacket.deSerialize(message)),
-    );
+    udp.on("message", (message) => {
+      const packet = RtpPacket.deSerialize(message);
+      if (keyframeRequests >= 2 && !swapped) {
+        if (!heldPacket) {
+          heldPacket = packet;
+          return;
+        }
+        onVideoRtp.next(packet);
+        onVideoRtp.next(heldPacket);
+        heldPacket = undefined;
+        swapped = true;
+        return;
+      }
+      onVideoRtp.next(packet);
+    });
     udp.bind(0, "127.0.0.1");
     await once(udp, "listening");
     await rtsp.listen(0, "127.0.0.1");
@@ -107,6 +122,7 @@ it("decodes synthetic H.264 frames through authenticated RTSP with the real FFmp
     expect(decoded.stderr).toMatch(/Video: h264/);
     expect(decoded.stderr).toContain("320x180");
     expect(decoded.stderr).toMatch(/frame=\s*3/);
+    expect(swapped).toBe(true);
     expect(encoderLog).toBe("");
     await vi.waitFor(() => expect(release).toHaveBeenCalledTimes(1));
     // FFmpeg can close TCP after its frame limit without draining queued RTP.

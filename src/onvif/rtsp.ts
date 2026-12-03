@@ -5,6 +5,7 @@ import { Subscription } from "rxjs";
 import { RtpPacket } from "werift";
 import type { StreamingSession } from "#ring/streaming/streaming-session";
 import type { CameraAuth } from "./auth.ts";
+import { RtpReorderBuffer } from "./rtp-reorder.ts";
 
 export interface VideoSource {
   acquire(): Promise<{
@@ -78,6 +79,7 @@ export class RtspServer {
             return;
           }
           closed = true;
+          reorder.close();
           subscriptions.unsubscribe();
           lease?.release();
           this.clients.delete(socket);
@@ -96,6 +98,33 @@ export class RtspServer {
           header.writeUInt16BE(packet.length, 2);
           socket.write(Buffer.concat([header, packet]));
         },
+        forwardVideo = (packet: RtpPacket) => {
+          // HomeKit uses its own payload type and SSRC. Never mutate the shared packet.
+          const copy = RtpPacket.deSerialize(packet.serialize());
+          copy.header.payloadType = 96;
+          sendFrame(videoChannel, copy.serialize());
+          packetCount = (packetCount + 1) >>> 0;
+          octetCount = (octetCount + copy.payload.length) >>> 0;
+          const now = Date.now();
+          if (now - lastReport >= 5000) {
+            lastReport = now;
+            const report = Buffer.alloc(28);
+            report[0] = 0x80;
+            report[1] = 200;
+            report.writeUInt16BE(6, 2);
+            report.writeUInt32BE(copy.header.ssrc, 4);
+            report.writeUInt32BE(Math.floor(now / 1000) + 2_208_988_800, 8);
+            report.writeUInt32BE(
+              Math.floor(((now % 1000) / 1000) * 0x100000000),
+              12,
+            );
+            report.writeUInt32BE(copy.header.timestamp, 16);
+            report.writeUInt32BE(packetCount, 20);
+            report.writeUInt32BE(octetCount, 24);
+            sendFrame(rtcpChannel, report);
+          }
+        },
+        reorder = new RtpReorderBuffer(forwardVideo, logError),
         connect = async () => {
           if (lease) {
             return;
@@ -129,30 +158,7 @@ export class RtspServer {
               if (!playing) {
                 return;
               }
-              // HomeKit uses its own payload type and SSRC. Never mutate the shared packet.
-              const copy = RtpPacket.deSerialize(packet.serialize());
-              copy.header.payloadType = 96;
-              sendFrame(videoChannel, copy.serialize());
-              packetCount = (packetCount + 1) >>> 0;
-              octetCount = (octetCount + copy.payload.length) >>> 0;
-              const now = Date.now();
-              if (now - lastReport >= 5000) {
-                lastReport = now;
-                const report = Buffer.alloc(28);
-                report[0] = 0x80;
-                report[1] = 200;
-                report.writeUInt16BE(6, 2);
-                report.writeUInt32BE(copy.header.ssrc, 4);
-                report.writeUInt32BE(Math.floor(now / 1000) + 2_208_988_800, 8);
-                report.writeUInt32BE(
-                  Math.floor(((now % 1000) / 1000) * 0x100000000),
-                  12,
-                );
-                report.writeUInt32BE(copy.header.timestamp, 16);
-                report.writeUInt32BE(packetCount, 20);
-                report.writeUInt32BE(octetCount, 24);
-                sendFrame(rtcpChannel, report);
-              }
+              reorder.push(packet);
             }),
           );
           await new Promise<void>((resolve, reject) => {

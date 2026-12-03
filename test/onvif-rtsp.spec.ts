@@ -5,6 +5,7 @@ import { RtpHeader, RtpPacket } from "werift";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CameraAuth } from "../src/onvif/auth.ts";
 import { RtspServer, parameterSets } from "../src/onvif/rtsp.ts";
+import { RtpReorderBuffer } from "../src/onvif/rtp-reorder.ts";
 import { authorization } from "./onvif-helpers.ts";
 
 class Client {
@@ -196,6 +197,27 @@ describe("authenticated Ring RTSP output", () => {
     await vi.waitFor(() => expect(release).toHaveBeenCalledTimes(1));
   });
 
+  it("sends reordered Ring RTP packets to the RTSP client in sequence", async () => {
+    await client.request("DESCRIBE", uri, auth);
+    const setup = await client.request("SETUP", uri + "/trackID=0", auth, {
+        Transport: "RTP/AVP/TCP;unicast;interleaved=2-3",
+      }),
+      sessionId = /Session: ([^;\r]+)/.exec(setup)![1];
+    await client.request("PLAY", uri, auth, { Session: sessionId });
+    onVideoRtp.next(packet(Buffer.from([0x61, 3]), 3));
+    onVideoRtp.next(packet(Buffer.from([0x61, 5]), 5));
+    onVideoRtp.next(packet(Buffer.from([0x61, 4]), 4));
+    const videoSequences = () =>
+      client.frames
+        .filter((frame) => frame[1] === 2)
+        .map(
+          (frame) =>
+            RtpPacket.deSerialize(frame.subarray(4)).header.sequenceNumber,
+        );
+    await vi.waitFor(() => expect(videoSequences()).toHaveLength(5));
+    expect(videoSequences()).toEqual([1, 2, 3, 4, 5]);
+  });
+
   it("extracts H.264 parameter sets from aggregated packets and ignores truncated data", () => {
     const sps = Buffer.from([0x67, 1, 2]),
       pps = Buffer.from([0x68, 3]),
@@ -213,5 +235,79 @@ describe("authenticated Ring RTSP output", () => {
     await client.request("DESCRIBE", uri, auth);
     socket.destroy();
     await vi.waitFor(() => expect(release).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("RTP packet reordering", () => {
+  const packet = (sequenceNumber: number, ssrc = 1) =>
+    new RtpPacket(new RtpHeader({ sequenceNumber, ssrc }), Buffer.from([1]));
+  let forward: ReturnType<typeof vi.fn>,
+    errors: ReturnType<typeof vi.fn>,
+    reorder: RtpReorderBuffer;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    forward = vi.fn();
+    errors = vi.fn();
+    reorder = new RtpReorderBuffer(forward, errors);
+  });
+
+  afterEach(() => {
+    reorder.close();
+    vi.useRealTimers();
+  });
+
+  function sequences() {
+    return forward.mock.calls.map(([value]) => value.header.sequenceNumber);
+  }
+
+  it("reorders packets across sequence wrap and ignores duplicates", () => {
+    for (const sequence of [65534, 0, 65535, 1, 0, 1]) {
+      reorder.push(packet(sequence));
+    }
+    expect(sequences()).toEqual([65534, 65535, 0, 1]);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it("releases buffered packets after loss and ignores packets arriving too late", () => {
+    for (const sequence of [100, 102, 105, 104]) {
+      reorder.push(packet(sequence));
+    }
+    expect(sequences()).toEqual([100]);
+    vi.advanceTimersByTime(50);
+    for (const sequence of [101, 103, 106]) {
+      reorder.push(packet(sequence));
+    }
+    expect(sequences()).toEqual([100, 102, 104, 105, 106]);
+    expect(errors).toHaveBeenCalledWith(
+      "RTSP video skipped 2 missing RTP packets",
+    );
+  });
+
+  it("bounds its queue even if a missing packet never arrives", () => {
+    reorder.push(packet(1));
+    for (let sequence = 3; sequence <= 258; sequence++) {
+      reorder.push(packet(sequence));
+    }
+    expect(sequences()).toHaveLength(257);
+    expect(sequences().slice(0, 3)).toEqual([1, 3, 4]);
+    expect(sequences().at(-1)).toBe(258);
+    expect(errors).toHaveBeenCalledWith(
+      "RTSP video skipped 1 missing RTP packet",
+    );
+  });
+
+  it("clears pending packets on source change and shutdown", () => {
+    reorder.push(packet(1));
+    reorder.push(packet(3));
+    reorder.push(packet(20, 2));
+    reorder.push(packet(22, 2));
+    reorder.close();
+    vi.runAllTimers();
+    reorder.push(packet(21, 2));
+    expect(sequences()).toEqual([1, 20]);
+    expect(errors).toHaveBeenCalledWith(
+      "RTSP video source changed; packet ordering was reset",
+    );
   });
 });
