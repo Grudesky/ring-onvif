@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ring to ONVIF</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div>
+        <p class="eyebrow">INDEPENDENT CAMERA BRIDGE</p>
+        <h1>Ring to ONVIF</h1>
+      </div>
+      <button id="logout" hidden>Lock settings</button>
+    </header>
+    <main>
+      <section id="login">
+        <h2>Unlock local settings</h2>
+        <p>
+          Use your service's administration key. This is not your Ring password.
+        </p>
+        <form id="login-form">
+          <label
+            >Administration key<input
+              id="admin-key"
+              type="password"
+              autocomplete="off"
+              required /></label
+          ><button>Unlock</button>
+        </form>
+        <p class="muted">
+          Settings are available only on this computer or through an SSH tunnel.
+          See the installation instructions for retrieving your key privately.
+        </p>
+      </section>
+      <p id="action-error" class="error" role="alert" hidden></p>
+      <div id="settings" hidden>
+        <section class="summary">
+          <div>
+            <p class="eyebrow">SERVICE STATUS</p>
+            <h2 id="phase">Connecting...</h2>
+            <p id="metrics" class="muted"></p>
+            <p id="server-error" class="error" role="alert" hidden></p>
+          </div>
+          <button id="retry">Reconnect to Ring</button>
+        </section>
+        <aside class="notice">
+          <strong>Experimental: prove one camera first.</strong> Physical
+          Ring/Protect adoption and repeated motion during streaming are not yet
+          verified. Protect may keep video open even when nobody is viewing.
+          H.264 video only; no audio or 4K guarantee. Multiple cameras may
+          require separate network IP/MAC identities; different ports alone are
+          not proven sufficient.
+        </aside>
+        <section>
+          <h2>1. Separate Ring connection</h2>
+          <p>
+            Homebridge stays untouched. Generate a new token with this project's
+            Ring authentication command; do not copy Homebridge's token.
+          </p>
+          <form id="token-form">
+            <label
+              >New Ring refresh token<input
+                id="ring-token"
+                type="password"
+                autocomplete="off"
+                spellcheck="false"
+                maxlength="65536"
+                required /></label
+            ><button>Connect with token</button>
+          </form>
+          <p id="token-status" class="muted"></p>
+        </section>
+        <form id="config-form">
+          <section>
+            <h2>2. Choose cameras</h2>
+            <p>
+              Only checked cameras are exported. Cameras remain available in
+              HomeKit independently.
+            </p>
+            <label class="check"
+              ><input id="enabled" type="checkbox" /> Enable ONVIF
+              exports</label
+            >
+            <div class="grid">
+              <label
+                >ONVIF username<input
+                  id="username"
+                  value="protect"
+                  pattern="[A-Za-z0-9_.\-]{1,64}"
+                  required /></label
+              ><label class="check"
+                ><input id="discovery" type="checkbox" /> Enable LAN discovery
+                (UDP 3702)</label
+              >
+            </div>
+            <div id="cameras"></div>
+            <div class="actions">
+              <button type="submit">Save and apply</button
+              ><button type="button" id="reload">Reload saved settings</button
+              ><span id="save-status" role="status"></span>
+            </div>
+            <p class="muted">
+              Saving restarts this service's ONVIF endpoints and ends their
+              active streams, not Homebridge. Addresses must already belong to
+              this Mac. Video format fields describe the source; they do not
+              transcode it.
+            </p>
+          </section>
+        </form>
+        <section>
+          <h2>3. Add to Protect</h2>
+          <p>
+            Use the selected camera's assigned IP and ONVIF port. Keep these
+            ports on a restricted trusted LAN, never forwarded to the Internet.
+          </p>
+          <button id="credentials">
+            Reveal ONVIF credentials for 30 seconds
+          </button>
+          <p id="credential-output" hidden></p>
+          <p class="muted">
+            These are separate bridge credentials, not your Ring or UniFi
+            password.
+          </p>
+        </section>
+      </div>
+    </main>
+    <template id="camera-template">
+      <article class="camera">
+        <label class="check camera-title"
+          ><input class="selected" type="checkbox" /><span
+            class="camera-name"
+          ></span
+        ></label>
+        <p class="camera-meta muted"></p>
+        <div class="camera-fields" hidden>
+          <div class="grid">
+            <label
+              >Assigned IPv4 address<input
+                name="address"
+                list="addresses"
+                required
+            /></label>
+            <label
+              >ONVIF port<input
+                name="onvifPort"
+                type="number"
+                min="1024"
+                max="65535"
+                required
+            /></label>
+            <label
+              >RTSP port<input
+                name="rtspPort"
+                type="number"
+                min="1024"
+                max="65535"
+                required
+            /></label>
+          </div>
+          <fieldset>
+            <legend>Advertised H.264 source format</legend>
+            <div class="grid">
+              <label
+                >Width<input
+                  name="width"
+                  type="number"
+                  min="1"
+                  max="8192"
+                  required
+              /></label>
+              <label
+                >Height<input
+                  name="height"
+                  type="number"
+                  min="1"
+                  max="8192"
+                  required
+              /></label>
+              <label
+                >Frames per second<input
+                  name="frameRate"
+                  type="number"
+                  min="1"
+                  max="8192"
+                  required
+              /></label>
+            </div>
+          </fieldset>
+        </div>
+      </article>
+    </template>
+    <datalist id="addresses"></datalist>
+  </body>
+</html>

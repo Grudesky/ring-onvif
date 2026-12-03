@@ -1,0 +1,13 @@
+node_modules/
+dist/
+release/
+runtime/
+coverage/
+.DS_Store
+.env
+*.log
+*token*.json
+*state*.json
+credentials.json
+configuration.json
+.ring-onvif/
