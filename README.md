@@ -103,6 +103,11 @@ firewall/router rules to publish the settings page.
 4. Enable exports and **Save and apply**.
 5. Reveal the separate ONVIF credentials briefly and use them to adopt the
    endpoint in Protect. Restrict its ONVIF/RTSP ports to a trusted LAN.
+6. After adoption, turn off **Enable LAN discovery** and **Save and apply**.
+   Protect identifies the adopted camera by the per-camera MAC reported over
+   ONVIF, but lists discovered devices by the mini's own network MAC, so the
+   camera otherwise keeps reappearing as "Click to Adopt". Protect reconnects
+   to adopted cameras by address; discovery is only needed for adoption.
 
 Saving camera configuration ends this service's existing streams and rebuilds
 its endpoints. Homebridge is unaffected. Configured cameras absent from the
