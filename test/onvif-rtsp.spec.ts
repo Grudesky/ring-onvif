@@ -4,7 +4,7 @@ import { ReplaySubject, Subject, Subscription } from "rxjs";
 import { RtpHeader, RtpPacket } from "werift";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CameraAuth } from "../src/onvif/auth.ts";
-import { RtspServer, parameterSets } from "../src/onvif/rtsp.ts";
+import { RtpFrameClock, RtspServer, parameterSets } from "../src/onvif/rtsp.ts";
 import { RtpReorderBuffer } from "../src/onvif/rtp-reorder.ts";
 import { authorization } from "./onvif-helpers.ts";
 
@@ -218,6 +218,37 @@ describe("authenticated Ring RTSP output", () => {
     expect(videoSequences()).toEqual([1, 2, 3, 4, 5]);
   });
 
+  it("retimes repeated source timestamps without changing shared packets", async () => {
+    await client.request("DESCRIBE", uri, auth);
+    const setup = await client.request("SETUP", uri + "/trackID=0", auth, {
+        Transport: "RTP/AVP/TCP;unicast;interleaved=2-3",
+      }),
+      sessionId = /Session: ([^;\r]+)/.exec(setup)![1];
+    await client.request("PLAY", uri, auth, { Session: sessionId });
+    const first = packet(Buffer.from([0x61, 3]), 3),
+      second = packet(Buffer.from([0x61, 4]), 4);
+    first.header.marker = true;
+    second.header.marker = true;
+    onVideoRtp.next(first);
+    onVideoRtp.next(second);
+    const videos = () =>
+      client.frames
+        .filter((frame) => frame[1] === 2)
+        .map((frame) => RtpPacket.deSerialize(frame.subarray(4)))
+        .filter((value) => [3, 4].includes(value.header.sequenceNumber));
+    await vi.waitFor(() => expect(videos()).toHaveLength(2));
+    const [forwardedFirst, forwardedSecond] = videos(),
+      advance =
+        (forwardedSecond.header.timestamp - forwardedFirst.header.timestamp) >>>
+        0;
+    expect(advance).toBeGreaterThan(0);
+    expect(advance).toBeLessThan(0x80000000);
+    expect(first.header.timestamp).toBe(90000);
+    expect(second.header.timestamp).toBe(90000);
+    expect(forwardedFirst.payload).toEqual(first.payload);
+    expect(forwardedSecond.payload).toEqual(second.payload);
+  });
+
   it("extracts H.264 parameter sets from aggregated packets and ignores truncated data", () => {
     const sps = Buffer.from([0x67, 1, 2]),
       pps = Buffer.from([0x68, 3]),
@@ -235,6 +266,36 @@ describe("authenticated Ring RTSP output", () => {
     await client.request("DESCRIBE", uri, auth);
     socket.destroy();
     await vi.waitFor(() => expect(release).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("RTP frame timing", () => {
+  const header = (timestamp: number, marker: boolean, ssrc = 1) =>
+    new RtpHeader({ timestamp, marker, ssrc });
+
+  it("uses arrival timing for distinct frames while keeping each frame's packets together", () => {
+    const clock = new RtpFrameClock();
+    expect(clock.timestamp(header(90000, false), 1000)).toBe(90000);
+    expect(clock.timestamp(header(90000, true), 1007)).toBe(90000);
+    expect(clock.timestamp(header(90000, false), 1040)).toBe(93600);
+    expect(clock.timestamp(header(90000, true), 1045)).toBe(93600);
+    expect(clock.timestamp(header(94000, true), 1080)).toBe(97200);
+    expect(clock.at(1100)).toBe(99000);
+  });
+
+  it("starts a new frame when the source timestamp or SSRC changes without a marker", () => {
+    const clock = new RtpFrameClock();
+    expect(clock.timestamp(header(100, false), 1000)).toBe(100);
+    expect(clock.timestamp(header(200, false), 1010)).toBe(1000);
+    expect(clock.timestamp(header(200, true, 2), 1020)).toBe(1900);
+  });
+
+  it("handles RTP timestamp wrap and arrival times shifted backward by reordering", () => {
+    const clock = new RtpFrameClock();
+    expect(clock.timestamp(header(0xfffffff0, true), 1000)).toBe(0xfffffff0);
+    expect(clock.timestamp(header(0xfffffff0, true), 1001)).toBe(74);
+    expect(clock.timestamp(header(0xfffffff0, true), 1000.5)).toBe(75);
+    expect(clock.timestamp(header(0xfffffff0, true), 1002)).toBe(164);
   });
 });
 

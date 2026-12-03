@@ -1,8 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { createServer, type Socket } from "node:net";
 import { once } from "node:events";
+import { performance } from "node:perf_hooks";
 import { Subscription } from "rxjs";
-import { RtpPacket } from "werift";
+import { RtpPacket, type RtpHeader } from "werift";
 import type { StreamingSession } from "#ring/streaming/streaming-session";
 import type { CameraAuth } from "./auth.ts";
 import { RtpReorderBuffer } from "./rtp-reorder.ts";
@@ -40,6 +41,59 @@ export function parameterSets(payload: Buffer) {
   return result;
 }
 
+export class RtpFrameClock {
+  private sourceTimestamp?: number;
+  private sourceSsrc?: number;
+  private frameEnded = true;
+  private initialTimestamp?: number;
+  private initialArrival?: number;
+  private frameTimestamp = 0;
+  private previousTimestamp?: number;
+
+  timestamp(
+    header: Pick<RtpHeader, "timestamp" | "ssrc" | "marker">,
+    arrival: number,
+  ) {
+    if (
+      this.frameEnded ||
+      this.sourceTimestamp !== header.timestamp ||
+      this.sourceSsrc !== header.ssrc
+    ) {
+      if (this.initialTimestamp === undefined) {
+        this.initialTimestamp = header.timestamp;
+        this.initialArrival = arrival;
+      }
+      let next = this.at(arrival);
+      if (this.previousTimestamp !== undefined) {
+        const advance = (next - this.previousTimestamp) >>> 0;
+        if (advance === 0 || advance >= 0x80000000) {
+          next = (this.previousTimestamp + 1) >>> 0;
+        }
+      }
+      this.frameTimestamp = next;
+      this.previousTimestamp = next;
+      this.sourceTimestamp = header.timestamp;
+      this.sourceSsrc = header.ssrc;
+    }
+    this.frameEnded = header.marker;
+    return this.frameTimestamp;
+  }
+
+  at(arrival: number) {
+    if (
+      this.initialTimestamp === undefined ||
+      this.initialArrival === undefined
+    ) {
+      throw new Error("RTSP video clock has not started");
+    }
+    return (
+      (this.initialTimestamp +
+        Math.round((arrival - this.initialArrival) * 90)) >>>
+      0
+    );
+  }
+}
+
 export class RtspServer {
   private readonly clients = new Map<Socket, () => void>();
   private readonly server;
@@ -58,7 +112,9 @@ export class RtspServer {
       socket.setNoDelay();
 
       const sessionId = randomBytes(16).toString("hex"),
-        subscriptions = new Subscription();
+        subscriptions = new Subscription(),
+        arrivals = new WeakMap<RtpPacket, number>(),
+        frameClock = new RtpFrameClock();
       let buffer = Buffer.alloc(0),
         processing = false,
         closed = false,
@@ -99,9 +155,17 @@ export class RtspServer {
           socket.write(Buffer.concat([header, packet]));
         },
         forwardVideo = (packet: RtpPacket) => {
+          const arrival = arrivals.get(packet);
+          if (arrival === undefined) {
+            logError("RTSP video packet is missing its arrival time");
+            socket.destroy();
+            return;
+          }
+          arrivals.delete(packet);
           // HomeKit uses its own payload type and SSRC. Never mutate the shared packet.
           const copy = RtpPacket.deSerialize(packet.serialize());
           copy.header.payloadType = 96;
+          copy.header.timestamp = frameClock.timestamp(packet.header, arrival);
           sendFrame(videoChannel, copy.serialize());
           packetCount = (packetCount + 1) >>> 0;
           octetCount = (octetCount + copy.payload.length) >>> 0;
@@ -118,7 +182,7 @@ export class RtspServer {
               Math.floor(((now % 1000) / 1000) * 0x100000000),
               12,
             );
-            report.writeUInt32BE(copy.header.timestamp, 16);
+            report.writeUInt32BE(frameClock.at(performance.now()), 16);
             report.writeUInt32BE(packetCount, 20);
             report.writeUInt32BE(octetCount, 24);
             sendFrame(rtcpChannel, report);
@@ -158,6 +222,7 @@ export class RtspServer {
               if (!playing) {
                 return;
               }
+              arrivals.set(packet, performance.now());
               reorder.push(packet);
             }),
           );

@@ -123,8 +123,9 @@ then reconnect. A failed apply is not reported as a successful export.
   set to motion-only. Ring can suppress later motion events during a live
   session. Test repeated real motion while Protect stays connected.
 - Ring packets can arrive out of order. The RTSP relay waits briefly for
-  missing packets and reports gaps it cannot recover; this does not correct
-  irregular source timestamps or guarantee Protect playback.
+  missing packets and reports gaps it cannot recover. It also regenerates
+  frame timestamps from packet arrival times without transcoding; this has
+  not yet been verified to fix playback in Protect.
 - HomeKit live viewing of the same camera uses an independent Ring session.
   Prove simultaneous viewing does not interrupt video or events. HomeKit
   snapshot tiles are not normally continuous live streams.
