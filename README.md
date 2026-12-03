@@ -26,6 +26,7 @@ virtual network setup or standalone HomeKit server.
 
 The installer supports macOS 14+ on Intel and Apple Silicon. Intel Sonoma is
 the intended first deployment; verify the actual target before installation.
+CI uses GitHub's available Intel macOS 15 runner, not a Sonoma machine.
 Node 22.23.5 is downloaded from nodejs.org and checked against pinned SHA-256
 hashes. The runtime belongs exclusively to this service.
 
