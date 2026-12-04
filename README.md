@@ -11,8 +11,10 @@ remains necessary.
 
 This proof of concept is **paused, not in active use**. It was run on an
 Apple M3 Mac with one Ring Spotlight Cam (`cocoa_spotlight_v2`) adopted in
-UniFi Protect. Nothing is installed as a service; the local test process was
-stopped. A future restart should recheck everything below.
+UniFi Protect. The local test process is stopped. An earlier Intel Mac staging
+install (bundle, LaunchDaemon, runtime, CLI link and private state) was removed
+on 2026-12-03; Homebridge and host networking were left untouched. A future
+restart should begin with a clean install and recheck everything below.
 
 ### How it works
 
