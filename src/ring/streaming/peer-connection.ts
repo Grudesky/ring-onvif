@@ -33,6 +33,8 @@ export interface BasicPeerConnection {
   requestKeyFrame?: () => void;
 }
 
+export type H264ProfileLevelId = "42e029" | "42e033";
+
 export class WeriftPeerConnection
   extends Subscribed
   implements BasicPeerConnection
@@ -47,7 +49,7 @@ export class WeriftPeerConnection
   returnAudioTrack = new MediaStreamTrack({ kind: "audio" });
   private onRequestKeyFrame = new Subject<void>();
 
-  constructor() {
+  constructor(profileLevelId: H264ProfileLevelId = "42e029") {
     super();
     const pc = (this.pc = new RTCPeerConnection({
         codecs: {
@@ -75,8 +77,7 @@ export class WeriftPeerConnection
                 { type: "nack", parameter: "pli" },
                 { type: "goog-remb" },
               ],
-              parameters:
-                "packetization-mode=1;profile-level-id=42e029;level-asymmetry-allowed=1",
+              parameters: `packetization-mode=1;profile-level-id=${profileLevelId};level-asymmetry-allowed=1`,
             }),
             new RTCRtpCodecParameters({
               mimeType: "video/rtx",

@@ -11,13 +11,12 @@ async function main() {
     options: {
       state: { type: "string", default: join(homedir(), ".ring-onvif") },
       port: { type: "string", default: "9080" },
-      "admin-key": { type: "boolean" },
       help: { type: "boolean" },
     },
   });
   if (values.help) {
     console.info(
-      "ring-onvif [--state PRIVATE_DIRECTORY] [--port 9080] [--admin-key]\nSee README.md. Homebridge is never accessed.",
+      "ring-onvif [--state PRIVATE_DIRECTORY] [--port 9080]\nSee README.md. Homebridge is never accessed.",
     );
     return;
   }
@@ -25,10 +24,6 @@ async function main() {
   if (!Number.isInteger(port) || port < 1024 || port > 65535)
     throw new Error("Admin port must be 1024–65535");
   const store = new Store(resolve(values.state));
-  if (values["admin-key"]) {
-    console.info(store.adminKey);
-    return;
-  }
   const service = new Service(store);
   const admin = new Admin(service);
   let stopping = false;
@@ -51,9 +46,7 @@ async function main() {
     await service.close();
     throw error;
   }
-  console.info(
-    `Ring ONVIF administration: http://127.0.0.1:${port}. Use --admin-key privately to obtain the login key.`,
-  );
+  console.info(`Ring ONVIF administration: http://127.0.0.1:${port}`);
   void service.start().catch(() => {
     console.error(
       "Ring startup failed; administration remains available for retry.",

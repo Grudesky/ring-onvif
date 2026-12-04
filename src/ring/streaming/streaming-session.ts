@@ -51,6 +51,7 @@ function getCleanSdp(sdp: string, includeVideo: boolean) {
 
 export class StreamingSession extends Subscribed {
   readonly onCallEnded = new ReplaySubject<void>(1);
+  readonly onCallAnswered = new ReplaySubject<string>(1);
   private readonly onUsingOpus = new ReplaySubject<boolean>(1);
   readonly onVideoRtp = new Subject<RtpPacket>();
   readonly onAudioRtp = new Subject<RtpPacket>();
@@ -74,6 +75,7 @@ export class StreamingSession extends Subscribed {
       connection.onAudioRtp.subscribe(this.onAudioRtp),
       connection.onVideoRtp.subscribe(this.onVideoRtp),
       connection.onCallAnswered.subscribe((sdp) => {
+        this.onCallAnswered.next(sdp);
         this.onUsingOpus.next(sdp.toLocaleLowerCase().includes(" opus/"));
       }),
       connection.onCallEnded.subscribe(() => this.callEnded()),

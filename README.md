@@ -4,23 +4,95 @@ Experimental standalone Ring camera service for ONVIF/RTSP clients such as
 UniFi Protect. **Homebridge is not required, replaced, configured or restarted.**
 Use your existing Homebridge Ring plugin for HomeKit independently.
 
-**One physical Ring camera has been adopted in Protect, but live video has
-shown black or corrupted frames.** Prove stable video, recordings and repeated
-motion before relying on it. Ring cloud access remains necessary. This is not
-an official Ring or Ubiquiti integration.
+This is not an official Ring or Ubiquiti integration. Ring cloud access
+remains necessary.
+
+## Project status (paused 2026-12-03)
+
+This proof of concept is **paused, not in active use**. It was run on an
+Apple M3 Mac with one Ring Spotlight Cam (`cocoa_spotlight_v2`) adopted in
+UniFi Protect. Nothing is installed as a service; the local test process was
+stopped. A future restart should recheck everything below.
+
+### How it works
+
+```
+Ring camera ──► Ring cloud ──► this bridge ──► UniFi Protect
+   (Wi-Fi)      (internet)    (Ring login,       (LAN, ONVIF/RTSP)
+                               x264 transcode,
+                               ONVIF server)
+```
+
+Ring cameras have no local ONVIF/RTSP server, so every Protect view opens a
+Ring live (WebRTC) session through Ring's cloud. Cameras such as Reolink or
+UniFi stream to Protect directly on the LAN; Ring cannot. Redirecting the
+camera to a local "fake cloud" is not practical: Ring uses encrypted,
+authenticated connections to its own servers, a private protocol and signed
+firmware.
+
+### What was demonstrated
+
+- Adoption of one Ring camera in Protect at 1080p, and later at 4K
+  (3840×2160, 15 fps) with a clear live picture.
+- 4K requires asking Ring for H.264 profile `42e033` and per-camera x264
+  software transcoding (`-threads 1`, `slices=1`); Protect showed corruption
+  with Ring's own multi-slice/4K output.
+- FFmpeg's RTP output is read through a UDP socket with a 4 MiB receive
+  buffer to avoid packet loss at 4K.
+- Uncapped ultrafast 4K output measured about **35 Mbps** from a ~3 Mbps
+  Ring input. Protect could not keep up, the RTSP server dropped it
+  ("video consumer is too slow") and Live View froze for a few seconds at
+  each reconnect. Output is now capped at 8 Mbps (`-b:v/-maxrate/-bufsize
+8M`); no disconnects occurred in a short three-minute check afterwards.
+  Longer stability was not measured.
+
+### Measured cost and limitations
+
+- CPU: about ½ to 1 core of the M3 per 4K camera **while viewed**; the
+  transcoder stops when no client is connected. Continuous recording of
+  several cameras would keep a host busy around the clock.
+- Internet: about 3 Mbps of Ring ingress per viewed 4K camera, plus the LAN
+  copy to Protect. No internet or Ring outage means no video in Protect.
+- ONVIF snapshots consistently timed out ("failed to refresh after 15
+  seconds"), so Protect thumbnails may be stale.
+- Video only; no audio. Motion delivery into Protect, long-running sessions
+  and recording reliability were not proven.
+- Continuous Protect recording keeps a Ring live session open, which can
+  suppress Ring motion notifications and would drain battery cameras. The
+  test camera's Protect recording mode was set to **Never**.
+
+### Conclusion and possible next steps
+
+Viable for occasional Live View of Ring cameras inside Protect; a poor fit
+for 24/7 local recording. For that, use cameras with native ONVIF/RTSP or
+UniFi cameras. If resumed, consider:
+
+1. Hardware encoding (VideoToolbox / Quick Sync / VAAPI) to cut CPU, after
+   checking Protect accepts its single-slice output.
+2. Fixing snapshots (e.g. extracting a frame from the active stream).
+3. Dropping frames until the next keyframe when Protect falls behind,
+   instead of disconnecting it.
+4. A multi-hour Live View soak test and repeated real-motion checks.
+5. Separate MAC/IP identities per camera (for example a Linux VM with a
+   dedicated USB Ethernet adapter) before adopting more than one camera.
 
 ## What it provides
 
-- Local, key-protected browser settings and a named-camera allowlist.
+- Local browser settings with visible ONVIF credentials and a named-camera
+  allowlist.
 - Separate Ring login/token state, atomic token rotation, and private files.
 - Authenticated ONVIF metadata, JPEG snapshots, PullPoint motion events,
-  optional discovery, and H.264 RTSP-over-TCP forwarding without transcoding.
+  optional discovery, and H.264 RTSP-over-TCP forwarding. Optional per-camera
+  x264 transcoding is available for Protect compatibility. 1080p is the
+  default; experimental 4K requests Ring's higher H.264 level and needs
+  software transcoding for Protect compatibility.
 - Process memory/CPU, upstream-count and video-RTP input metrics.
 - A macOS LaunchDaemon running as your regular user after boot, with its own
   pinned Node runtime. No changes to Homebridge or your system Node.
 
-No exported audio, talkback, HEVC conversion, 4K guarantee, Ring clip replay,
-virtual network setup or standalone HomeKit server.
+No exported audio, talkback, HEVC conversion, Ring clip replay, virtual network
+setup or standalone HomeKit server. 4K Ring delivery and Protect playback have
+only been verified experimentally and are not guaranteed.
 
 ## Install on an Intel Mac mini / Sonoma
 
@@ -44,7 +116,9 @@ hashes. The runtime belongs exclusively to this service.
 
 Preparation runs unprivileged and installs production dependencies in this
 directory, not globally. Dependency install scripts are deliberately disabled:
-video forwarding does not require the SDK's optional FFmpeg transcoder.
+passthrough does not require FFmpeg. To enable per-camera software transcoding,
+install FFmpeg with the `libx264` encoder at `/usr/local/bin` or
+`/opt/homebrew/bin`; the service's launch environment searches both locations.
 The administrator step copies only application files/dependencies/runtime,
 not any account state, into a versioned release directory.
 
@@ -67,20 +141,16 @@ The daemon runs as the specified non-root user. State is mode 0700,
 credentials/configuration are written atomically with mode 0600, and code is
 root-owned. Preserve the private state securely for recovery; **never commit,
 upload or share its files**. Logs contain diagnostics, not Ring tokens or
-administration keys. Logs are local; monitor their size during this experiment.
+ONVIF passwords. Logs are local; monitor their size during this experiment.
 
 ## Configure privately
 
-On the mini, run this privately as the service user:
-
-```sh
-ring-onvif --admin-key
-```
-
-Paste that key into the local settings page. It is not your Ring password.
-Do not paste any key, password, code or token into chat or issue reports.
-The browser keeps the administration key only in session storage; use
-**Lock settings** when finished.
+Open the local settings page on the mini. It does not require a login and
+always displays the ONVIF username and password. Anyone with access to this
+computer or an SSH tunnel can view those credentials and change settings.
+Protect access to the computer and SSH account, and never expose the settings
+page to the LAN or Internet. Do not share passwords or tokens in chat or issue
+reports.
 
 For remote access, open an SSH tunnel from your computer:
 
@@ -99,10 +169,13 @@ firewall/router rules to publish the settings page.
    Homebridge's token. Clear your clipboard afterward.
 3. Check one named camera. Choose an IPv4 address already assigned to the
    mini, unused ONVIF/RTSP ports, and the actual H.264 source dimensions/FPS.
-   The format fields advertise the stream; they do not change it.
+   The format fields advertise the stream. Passthrough is the default; for a
+   camera that Protect cannot decode reliably, opt into one-slice software
+   x264. It starts only while Protect requests video, is shared by concurrent
+   RTSP clients, and uses CPU. Confirm FFmpeg includes `libx264` first.
 4. Enable exports and **Save and apply**.
-5. Reveal the separate ONVIF credentials briefly and use them to adopt the
-   endpoint in Protect. Restrict its ONVIF/RTSP ports to a trusted LAN.
+5. Use the displayed ONVIF credentials to adopt the endpoint in Protect.
+   Restrict its ONVIF/RTSP ports to a trusted LAN.
 6. After adoption, turn off **Enable LAN discovery** and **Save and apply**.
    Protect identifies the adopted camera by the per-camera MAC reported over
    ONVIF, but lists discovered devices by the mini's own network MAC, so the

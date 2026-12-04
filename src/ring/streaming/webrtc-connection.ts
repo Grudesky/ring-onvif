@@ -11,6 +11,7 @@ import { generateUuid, logDebug, logError, logInfo } from "../util.ts";
 import type { RingCamera } from "../ring-camera.ts";
 import {
   type BasicPeerConnection,
+  type H264ProfileLevelId,
   WeriftPeerConnection,
 } from "./peer-connection.ts";
 import { Subscribed } from "../subscribed.ts";
@@ -19,6 +20,7 @@ import type { IncomingMessage } from "./streaming-messages.ts";
 
 export interface StreamingConnectionOptions {
   createPeerConnection?: () => BasicPeerConnection;
+  profileLevelId?: H264ProfileLevelId;
 }
 
 export class WebrtcConnection extends Subscribed {
@@ -64,7 +66,7 @@ export class WebrtcConnection extends Subscribed {
       this.onVideoRtp = new Subject<RtpPacket>();
     } else {
       // no custom peer connection factory, use the werift and pass along rtp packets
-      const pc = new WeriftPeerConnection();
+      const pc = new WeriftPeerConnection(options.profileLevelId);
       this.pc = pc;
       this.onAudioRtp = pc.onAudioRtp;
       this.onVideoRtp = pc.onVideoRtp;

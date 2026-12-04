@@ -21,6 +21,9 @@ export function launchd(user, version) {
 <key>UserName</key><string>${user}</string>
 <key>ProgramArguments</key><array>${args.map((arg) => `<string>${arg}</string>`).join("")}</array>
 <key>WorkingDirectory</key><string>${release}</string>
+<key>EnvironmentVariables</key><dict>
+<key>PATH</key><string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+</dict>
 <key>RunAtLoad</key><true/>
 <key>KeepAlive</key><true/>
 <key>ThrottleInterval</key><integer>30</integer>

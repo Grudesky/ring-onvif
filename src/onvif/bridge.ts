@@ -5,16 +5,21 @@ import { randomUUID } from "node:crypto";
 import { Subscription } from "rxjs";
 import type { RingCamera } from "#ring";
 import { CameraAuth } from "./auth.ts";
-import { validateOnvifConfig, type OnvifConfig } from "./config.ts";
+import {
+  ringProfileLevelId,
+  validateOnvifConfig,
+  type OnvifConfig,
+} from "./config.ts";
 import { OnvifServer, xml } from "./server.ts";
-import { RtspServer } from "./rtsp.ts";
+import { RtspServer, type VideoSource } from "./rtsp.ts";
 import { cameraSessions, type CameraSessions } from "../camera-sessions.ts";
+import { createTranscodedSessions } from "./transcoded-video.ts";
 
 export class OnvifBridge {
   private readonly services: {
     onvif: OnvifServer;
     rtsp: RtspServer;
-    sessions: CameraSessions;
+    transcodedSessions?: Pick<CameraSessions, "close">;
   }[] = [];
   private readonly subscriptions = new Subscription();
   private discovery?: Socket;
@@ -70,10 +75,17 @@ export class OnvifBridge {
           auth = new CameraAuth(this.config.username, password),
           logError = (message: string) =>
             this.log.error(`ONVIF camera ${camera.id}: ${message}`),
-          sessions = this.sessionsForCamera(camera),
+          sessions = this.sessionsForCamera(
+            camera,
+            ringProfileLevelId(config.resolution),
+          ),
+          transcodedSessions = config.transcodeVideo
+            ? createTranscodedSessions(sessions, config.frameRate, logError)
+            : undefined,
+          source: VideoSource = transcodedSessions || sessions,
           onvif = new OnvifServer(camera, config, auth, logError),
-          rtsp = new RtspServer(sessions, auth, logError);
-        this.services.push({ onvif, rtsp, sessions });
+          rtsp = new RtspServer(source, auth, logError);
+        this.services.push({ onvif, rtsp, transcodedSessions });
         this.subscriptions.add(
           camera.onMotionDetected.subscribe((motion) =>
             onvif.setMotion(motion),
@@ -151,8 +163,9 @@ export class OnvifBridge {
       await new Promise<void>((resolve) => socket.close(() => resolve()));
     }
     await Promise.all(
-      this.services.map(async ({ onvif, rtsp }) => {
+      this.services.map(async ({ onvif, rtsp, transcodedSessions }) => {
         await Promise.all([onvif.close(), rtsp.close()]);
+        await transcodedSessions?.close();
       }),
     );
     this.services.length = 0;

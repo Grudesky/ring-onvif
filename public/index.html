@@ -13,30 +13,10 @@
         <p class="eyebrow">INDEPENDENT CAMERA BRIDGE</p>
         <h1>Ring to ONVIF</h1>
       </div>
-      <button id="logout" hidden>Lock settings</button>
     </header>
     <main>
-      <section id="login">
-        <h2>Unlock local settings</h2>
-        <p>
-          Use your service's administration key. This is not your Ring password.
-        </p>
-        <form id="login-form">
-          <label
-            >Administration key<input
-              id="admin-key"
-              type="password"
-              autocomplete="off"
-              required /></label
-          ><button>Unlock</button>
-        </form>
-        <p class="muted">
-          Settings are available only on this computer or through an SSH tunnel.
-          See the installation instructions for retrieving your key privately.
-        </p>
-      </section>
       <p id="action-error" class="error" role="alert" hidden></p>
-      <div id="settings" hidden>
+      <div id="settings">
         <section class="summary">
           <div>
             <p class="eyebrow">SERVICE STATUS</p>
@@ -50,9 +30,9 @@
           <strong>Experimental: prove one camera first.</strong> Physical
           Ring/Protect adoption and repeated motion during streaming are not yet
           verified. Protect may keep video open even when nobody is viewing.
-          H.264 video only; no audio or 4K guarantee. Multiple cameras may
-          require separate network IP/MAC identities; different ports alone are
-          not proven sufficient.
+          H.264 video only; no audio. 4K is experimental and requires more
+          processing. Multiple cameras may require separate network IP/MAC
+          identities; different ports alone are not proven sufficient.
         </aside>
         <section>
           <h2>1. Separate Ring connection</h2>
@@ -105,8 +85,9 @@
             <p class="muted">
               Saving restarts this service's ONVIF endpoints and ends their
               active streams, not Homebridge. Addresses must already belong to
-              this Mac. Video format fields describe the source; they do not
-              transcode it.
+              this Mac. Passthrough is the default; optional software
+              transcoding uses FFmpeg/libx264 and CPU while Protect is
+              connected.
             </p>
           </section>
         </form>
@@ -116,13 +97,13 @@
             Use the selected camera's assigned IP and ONVIF port. Keep these
             ports on a restricted trusted LAN, never forwarded to the Internet.
           </p>
-          <button id="credentials">
-            Reveal ONVIF credentials for 30 seconds
-          </button>
-          <p id="credential-output" hidden></p>
+          <p id="credential-output">
+            Username: <span id="credential-username">Loading...</span><br />
+            Password: <span id="credential-password">Loading...</span>
+          </p>
           <p class="muted">
             These are separate bridge credentials, not your Ring or UniFi
-            password.
+            password. Anyone with access to this dashboard can see them.
           </p>
         </section>
       </div>
@@ -162,6 +143,23 @@
           </div>
           <fieldset>
             <legend>Advertised H.264 source format</legend>
+            <label class="check"
+              ><input name="transcodeVideo" type="checkbox" /> Software
+              transcode to one-slice H.264 (FFmpeg/libx264)</label
+            >
+            <label
+              >Ring stream resolution
+              <select name="resolution" required>
+                <option value="1080p">1080p</option>
+                <option value="4k">4K (experimental)</option>
+                <option value="custom">Custom dimensions (1080p stream)</option>
+              </select>
+            </label>
+            <p class="muted">
+              4K requests Ring's high-resolution stream and requires software
+              transcoding for Protect compatibility. Expect substantially higher
+              CPU use.
+            </p>
             <div class="grid">
               <label
                 >Width<input

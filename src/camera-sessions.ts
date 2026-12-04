@@ -1,5 +1,6 @@
 import type { RingCamera } from "#ring";
 import type { StreamingSession } from "#ring/streaming/streaming-session";
+import type { H264ProfileLevelId } from "#ring/streaming/peer-connection";
 import { take } from "rxjs/operators";
 import type { Observable } from "rxjs";
 
@@ -88,13 +89,26 @@ export class CameraSessions<
   }
 }
 
-const managers = new WeakMap<RingCamera, CameraSessions>();
+const managers = new WeakMap<
+  RingCamera,
+  Map<H264ProfileLevelId, CameraSessions>
+>();
 
-export function cameraSessions(camera: RingCamera) {
-  let manager = managers.get(camera);
+export function cameraSessions(
+  camera: RingCamera,
+  profileLevelId: H264ProfileLevelId = "42e029",
+) {
+  let managersForCamera = managers.get(camera);
+  if (!managersForCamera) {
+    managersForCamera = new Map();
+    managers.set(camera, managersForCamera);
+  }
+  let manager = managersForCamera.get(profileLevelId);
   if (!manager) {
-    manager = new CameraSessions(camera);
-    managers.set(camera, manager);
+    manager = new CameraSessions({
+      startLiveCall: () => camera.startLiveCall({ profileLevelId }),
+    });
+    managersForCamera.set(profileLevelId, manager);
   }
   return manager;
 }

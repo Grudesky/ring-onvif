@@ -9,7 +9,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { validateOnvifConfig, type OnvifCameraConfig } from "./onvif/config.ts";
+import {
+  validateOnvifConfig,
+  type CameraResolution,
+  type OnvifCameraConfig,
+} from "./onvif/config.ts";
 
 export interface Configuration {
   enabled: boolean;
@@ -19,6 +23,7 @@ export interface Configuration {
 }
 
 interface Secrets {
+  // Retained in private state for compatibility with earlier releases.
   adminKey: string;
   bridgePassword: string;
   systemId: string;
@@ -27,6 +32,20 @@ interface Secrets {
 
 export function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function cameraResolution(
+  value: unknown,
+  width: number,
+  height: number,
+): CameraResolution {
+  if (value === undefined) {
+    return width === 1920 && height === 1080 ? "1080p" : "custom";
+  }
+  if (value === "1080p" || value === "4k" || value === "custom") {
+    return value;
+  }
+  throw new Error("Camera resolution must be 1080p, 4k or custom");
 }
 
 export function validateConfiguration(value: unknown): Configuration {
@@ -51,7 +70,9 @@ export function validateConfiguration(value: unknown): Configuration {
       typeof camera.rtspPort !== "number" ||
       typeof camera.width !== "number" ||
       typeof camera.height !== "number" ||
-      typeof camera.frameRate !== "number"
+      typeof camera.frameRate !== "number" ||
+      (camera.transcodeVideo !== undefined &&
+        typeof camera.transcodeVideo !== "boolean")
     ) {
       throw new Error(
         "Each selected camera needs an ID, address, ports and video format",
@@ -66,6 +87,12 @@ export function validateConfiguration(value: unknown): Configuration {
     width: camera.width,
     height: camera.height,
     frameRate: camera.frameRate,
+    resolution: cameraResolution(
+      camera.resolution,
+      camera.width,
+      camera.height,
+    ),
+    transcodeVideo: camera.transcodeVideo ?? false,
   }));
   if (value.enabled || cameras.length) {
     validateOnvifConfig(
@@ -164,9 +191,6 @@ export class Store {
     }
   }
 
-  get adminKey() {
-    return this.secrets.adminKey;
-  }
   get ringCredentials() {
     return {
       refreshToken: this.secrets.refreshToken,

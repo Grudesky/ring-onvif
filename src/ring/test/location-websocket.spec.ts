@@ -248,4 +248,16 @@ describe("Location hub websocket", () => {
       vi.useRealTimers();
     }
   });
+
+  it("does not reconnect after the location is disconnected", async () => {
+    location.getConnection().catch(() => undefined);
+    await vi.waitFor(() => expect(MockWebSocket.latest()).toBeTruthy());
+    const socket = MockWebSocket.latest()!;
+
+    location.disconnect();
+    await vi.waitFor(() => expect(socket.closed).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+
+    expect(MockWebSocket.instances).toHaveLength(1);
+  });
 });

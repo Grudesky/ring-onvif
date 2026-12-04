@@ -1,5 +1,7 @@
 import { isIPv4 } from "node:net";
 
+export type CameraResolution = "1080p" | "4k" | "custom";
+
 export interface OnvifCameraConfig {
   cameraId: number;
   address: string;
@@ -8,6 +10,8 @@ export interface OnvifCameraConfig {
   width: number;
   height: number;
   frameRate: number;
+  resolution?: CameraResolution;
+  transcodeVideo?: boolean;
 }
 
 export interface OnvifConfig {
@@ -78,6 +82,35 @@ export function validateOnvifConfig(
         );
       }
     }
+    if (
+      camera.transcodeVideo !== undefined &&
+      typeof camera.transcodeVideo !== "boolean"
+    ) {
+      throw new Error("ONVIF transcodeVideo must be a boolean");
+    }
+    if (
+      camera.resolution !== undefined &&
+      !["1080p", "4k", "custom"].includes(camera.resolution)
+    ) {
+      throw new Error("ONVIF resolution must be 1080p, 4k or custom");
+    }
+    if (
+      (camera.resolution === "1080p" &&
+        (camera.width !== 1920 || camera.height !== 1080)) ||
+      (camera.resolution === "4k" &&
+        (camera.width !== 3840 || camera.height !== 2160))
+    ) {
+      throw new Error(
+        "ONVIF resolution dimensions must match the selected preset",
+      );
+    }
+    if (camera.resolution === "4k" && !camera.transcodeVideo) {
+      throw new Error("4K ONVIF output requires software transcoding");
+    }
   }
   return password;
+}
+
+export function ringProfileLevelId(resolution?: CameraResolution) {
+  return resolution === "4k" ? "42e033" : "42e029";
 }

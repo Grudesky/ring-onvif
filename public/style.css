@@ -71,9 +71,7 @@ button:disabled {
   cursor: wait;
 }
 button[type="button"],
-#logout,
 #reload,
-#credentials,
 #retry {
   background: white;
   color: #1e6576;
@@ -119,14 +117,12 @@ input[type="checkbox"] {
   margin: 16px 0;
 }
 .actions,
-#login-form,
 #token-form {
   display: flex;
   gap: 12px;
   align-items: end;
   flex-wrap: wrap;
 }
-#login-form label,
 #token-form label {
   flex: 1 1 250px;
 }

@@ -200,8 +200,8 @@ export class Service {
         info: (message) => console.info(message),
         error: (message) => this.report(message),
       },
-      (camera) => {
-        const manager = measuredSessions(camera, this.counters);
+      (camera, profileLevelId) => {
+        const manager = measuredSessions(camera, this.counters, profileLevelId);
         this.managers.push(manager);
         return manager;
       },

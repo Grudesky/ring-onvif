@@ -1,4 +1,3 @@
-import { timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
   createServer,
@@ -35,14 +34,6 @@ export class Admin {
       "Content-Type": "application/json; charset=utf-8",
     });
     response.end(JSON.stringify(value));
-  }
-
-  private authorized(request: IncomingMessage) {
-    const provided = Buffer.from(request.headers.authorization ?? "");
-    const expected = Buffer.from(`Bearer ${this.service.store.adminKey}`);
-    return (
-      provided.length === expected.length && timingSafeEqual(provided, expected)
-    );
   }
 
   private async body(request: IncomingMessage): Promise<unknown> {
@@ -94,10 +85,6 @@ export class Admin {
       response.end(content);
       return;
     }
-    if (!this.authorized(request))
-      return this.json(response, 401, {
-        error: "Enter the local administration key",
-      });
     if (request.method === "GET" && path === "/api/status") {
       return this.json(response, 200, this.service.status());
     }

@@ -72,9 +72,7 @@ const service = new FixtureService(new Store(directory), () => ({
 const admin = new Admin(service);
 await service.start();
 await admin.listen(49090);
-console.info(
-  "Fictional UI fixture: http://127.0.0.1:49090; key fictional-ui-admin-key-for-testing-only",
-);
+console.info("Fictional UI fixture: http://127.0.0.1:49090");
 process.once("SIGTERM", () => {
   void Promise.all([service.close(), admin.close()]).then(() =>
     rm(directory, { recursive: true, force: true }),

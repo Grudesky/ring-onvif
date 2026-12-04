@@ -1,9 +1,8 @@
 const $ = (selector) => document.querySelector(selector);
-let key = sessionStorage.getItem("ring-onvif-admin") || "";
 let dirty = false;
 let busy = false;
 let revision = 0;
-let hideCredentials;
+let loaded = false;
 
 function message(text = "") {
   $("#action-error").textContent = text;
@@ -14,7 +13,6 @@ async function api(path, body) {
   const response = await fetch(`/api/${path}`, {
     method: body === undefined ? "GET" : "POST",
     headers: {
-      Authorization: `Bearer ${key}`,
       ...(body === undefined ? {} : { "Content-Type": "application/json" }),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -53,6 +51,7 @@ function render(value) {
   summary(value);
   $("#enabled").checked = value.config.enabled;
   $("#username").value = value.config.username;
+  $("#credential-username").textContent = value.config.username;
   $("#discovery").checked = value.config.discovery;
   $("#addresses").replaceChildren(
     ...value.addresses.map((address) => {
@@ -93,12 +92,45 @@ function render(value) {
       width: 1920,
       height: 1080,
       frameRate: 15,
+      resolution: "1080p",
+      transcodeVideo: false,
     };
-    for (const input of fragment.querySelectorAll(".camera-fields input"))
-      input.value = defaults[input.name];
+    for (const input of fragment.querySelectorAll(
+      ".camera-fields input, .camera-fields select",
+    )) {
+      if (input.type === "checkbox")
+        input.checked = Boolean(defaults[input.name]);
+      else input.value = defaults[input.name];
+    }
+    const resolution = fragment.querySelector('[name="resolution"]'),
+      width = fragment.querySelector('[name="width"]'),
+      height = fragment.querySelector('[name="height"]');
+    function syncResolution() {
+      const preset =
+        resolution.value === "1080p"
+          ? [1920, 1080]
+          : resolution.value === "4k"
+            ? [3840, 2160]
+            : null;
+      if (preset) {
+        width.value = String(preset[0]);
+        height.value = String(preset[1]);
+      }
+      width.readOnly = Boolean(preset);
+      height.readOnly = Boolean(preset);
+    }
+    syncResolution();
+    resolution.addEventListener("change", syncResolution);
+    for (const dimension of [width, height])
+      dimension.addEventListener("input", () => {
+        resolution.value = "custom";
+        syncResolution();
+      });
     function select() {
       article.querySelector(".camera-fields").hidden = !selected.checked;
-      for (const input of article.querySelectorAll(".camera-fields input"))
+      for (const input of article.querySelectorAll(
+        ".camera-fields input, .camera-fields select",
+      ))
         input.disabled = !selected.checked;
     }
     selected.addEventListener("change", select);
@@ -135,37 +167,29 @@ async function action(operation) {
   }
 }
 
-async function unlock() {
-  const value = await api("status");
-  sessionStorage.setItem("ring-onvif-admin", key);
-  $("#admin-key").value = "";
-  $("#login").hidden = true;
-  $("#settings").hidden = false;
-  $("#logout").hidden = false;
-  render(value);
+async function loadState() {
+  const [status, credentials] = await Promise.all([
+    api("status"),
+    api("credentials", {}),
+  ]);
+  return { status, credentials };
 }
 
-$("#login-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  key = $("#admin-key").value.trim();
-  void action(unlock);
-});
-$("#logout").addEventListener("click", () => {
-  if (dirty && !confirm("Discard unsaved camera changes and lock settings?"))
-    return;
-  revision++;
-  key = "";
-  dirty = false;
-  sessionStorage.removeItem("ring-onvif-admin");
-  $("#settings").hidden = true;
-  $("#login").hidden = false;
-  $("#logout").hidden = true;
-  $("#credential-output").hidden = true;
-  $("#credential-output").textContent = "";
-  $("#ring-token").value = "";
-  $("#cameras").replaceChildren();
-  message();
-});
+function renderState({ status, credentials }) {
+  render(status);
+  renderCredentials(credentials);
+  loaded = true;
+}
+
+function renderCredentials(credentials) {
+  for (const [selector, value] of [
+    ["#credential-username", credentials.username],
+    ["#credential-password", credentials.password],
+  ]) {
+    if ($(selector).textContent !== value) $(selector).textContent = value;
+  }
+}
+
 $("#config-form").addEventListener("input", () => {
   dirty = true;
   $("#save-status").textContent = "Unsaved changes";
@@ -177,9 +201,18 @@ $("#config-form").addEventListener("submit", (event) => {
     for (const card of document.querySelectorAll(".camera")) {
       if (!card.querySelector(".selected").checked) continue;
       const camera = { cameraId: Number(card.dataset.id) };
-      for (const input of card.querySelectorAll(".camera-fields input"))
+      for (const input of card.querySelectorAll(
+        ".camera-fields input, .camera-fields select",
+      )) {
         camera[input.name] =
-          input.name === "address" ? input.value.trim() : Number(input.value);
+          input.type === "checkbox"
+            ? input.checked
+            : input.name === "address"
+              ? input.value.trim()
+              : input.name === "resolution"
+                ? input.value
+                : Number(input.value);
+      }
       cameras.push(camera);
     }
     const value = await api("config", {
@@ -219,37 +252,26 @@ $("#token-form").addEventListener("submit", (event) => {
   $("#ring-token").value = "";
   void action(async () => render(await api("token", { token })));
 });
-$("#credentials").addEventListener("click", () => {
-  void action(async () => {
-    const value = await api("credentials", {});
-    $("#credential-output").textContent =
-      `Username: ${value.username} | Password: ${value.password}`;
-    $("#credential-output").hidden = false;
-    clearTimeout(hideCredentials);
-    hideCredentials = setTimeout(() => {
-      $("#credential-output").textContent = "";
-      $("#credential-output").hidden = true;
-    }, 30000);
-  });
-});
 window.addEventListener("beforeunload", (event) => {
   if (dirty) {
     event.preventDefault();
     event.returnValue = "";
   }
 });
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) {
-    $("#credential-output").textContent = "";
-    $("#credential-output").hidden = true;
-  }
-});
 setInterval(async () => {
-  if ($("#settings").hidden || busy) return;
+  if (busy) return;
   const current = revision;
   try {
-    const value = await api("status");
-    if (current === revision) summary(value);
+    const state = await loadState();
+    if (current === revision) {
+      if (!loaded && !dirty) {
+        renderState(state);
+        message();
+      } else {
+        summary(state.status);
+        renderCredentials(state.credentials);
+      }
+    }
   } catch {
     if (current === revision) {
       $("#phase").textContent = "Service unavailable";
@@ -259,4 +281,4 @@ setInterval(async () => {
     }
   }
 }, 5000);
-if (key) void action(unlock);
+void action(async () => renderState(await loadState()));

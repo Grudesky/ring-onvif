@@ -255,6 +255,9 @@ export class Location extends Subscribed {
     const url = `wss://${host}/ws?authcode=${ticket}&ack=false`,
       socket = new WebSocket(url),
       reconnect = () => {
+        if (this.disconnected) {
+          return this.connectionPromise ?? Promise.resolve(socket);
+        }
         if (this.reconnecting && this.connectionPromise) {
           return this.connectionPromise;
         }

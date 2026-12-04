@@ -2,6 +2,7 @@ import { performance } from "node:perf_hooks";
 import { Subscription, type Observable } from "rxjs";
 import { take } from "rxjs/operators";
 import type { RtpPacket } from "werift";
+import type { H264ProfileLevelId } from "./ring/streaming/peer-connection.ts";
 import { CameraSessions } from "./camera-sessions.ts";
 
 export function streamCounters() {
@@ -15,12 +16,17 @@ export function measuredSessions<
     stop(): void;
   },
 >(
-  camera: { startLiveCall(): Promise<Session> },
+  camera: {
+    startLiveCall(options?: {
+      profileLevelId?: H264ProfileLevelId;
+    }): Promise<Session>;
+  },
   counters: ReturnType<typeof streamCounters>,
+  profileLevelId: H264ProfileLevelId = "42e029",
 ) {
   return new CameraSessions({
     async startLiveCall() {
-      const session = await camera.startLiveCall(),
+      const session = await camera.startLiveCall({ profileLevelId }),
         subscriptions = new Subscription();
       counters.streamStarts++;
       counters.activeStreams++;

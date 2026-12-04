@@ -11,4 +11,14 @@ describe("Ring WebRTC codec negotiation", () => {
       connection.close();
     }
   });
+
+  it("can request Ring's higher H.264 level for 4K streams", async () => {
+    const connection = new WeriftPeerConnection("42e033");
+    try {
+      const { sdp } = await connection.createOffer();
+      expect(sdp).toContain("profile-level-id=42e033");
+    } finally {
+      connection.close();
+    }
+  });
 });
